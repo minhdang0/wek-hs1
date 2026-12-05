@@ -1,0 +1,141 @@
+{
+  "site": {
+    "title": "{groom} & {bride} - Wedding Invitation",
+    "description": "Thiệp mời cưới {groom} & {bride} — {dateHuman}."
+  },
+  "couple": {
+    "groom": {
+      "name": "Nhật Minh",
+      "parents": {
+        "father": "Nguyễn Văn Hùng",
+        "mother": "Trần Thị Lan"
+      },
+      "address": [
+        "Số 96 Nguyễn Vân Bình,",
+        "Yên Bắc Duy Tiên Hà Nam"
+      ]
+    },
+    "bride": {
+      "name": "Vợ tui",
+      "parents": {
+        "father": "Lê Văn Bình",
+        "mother": "Phạm Thị Mai"
+      },
+      "address": [
+        "Số 213 Nguyễn Hữu Tiến,",
+        "Đồng Văn Duy Tiên Hà Nam"
+      ]
+    }
+  },
+  "event": {
+    "date": "2026-12-19",
+    "time": "10:30",
+    "countdownTime": "09:00",
+    "lunarDate": "(Tức ngày 19/11 Bính Ngọ)",
+    "venue": "Tư gia họ nhà trai",
+    "city": null,
+    "schedule": [
+      {
+        "label": "Lễ thành hôn",
+        "time": "09:00"
+      },
+      {
+        "label": "Đón khách",
+        "time": "17:00"
+      },
+      {
+        "label": "Khai tiệc",
+        "time": "18:30"
+      }
+    ],
+    "ceremonies": {
+      "groom": null,
+      "bride": null
+    }
+  },
+  "locations": [
+    {
+      "side": "groom",
+      "label": "Tư gia họ nhà trai",
+      "address": "Số 213 Nguyễn Hữu Tiến, Đồng Văn Duy Tiên Hà Nam",
+      "mapUrl": ""
+    }
+  ],
+  "stories": {
+    "groom": {
+      "role": "Trưởng Nam",
+      "text": "Tình yêu không chỉ là lời nói, mà là cách chúng ta cùng bước đi qua những năm tháng.",
+      "image": "./assets/img/image2.jpg",
+      "imageAlt": "Chú rể Nhật Minh"
+    },
+    "bride": {
+      "role": "Út Nữ",
+      "text": "Em chọn cùng anh viết tiếp chương hạnh phúc nhất đời mình.",
+      "image": "./assets/img/image3.jpg",
+      "imageAlt": "Cô dâu"
+    }
+  },
+  "timeline": [],
+  "images": {
+    "envelope": null,
+    "introduction": null,
+    "heroSlides": [
+      {
+        "src": "./assets/img/image17.jpg",
+        "alt": "Ảnh cưới 1"
+      },
+      {
+        "src": "./assets/img/image12.jpg",
+        "alt": "Ảnh cưới 2"
+      },
+      {
+        "src": "./assets/img/image21.jpg",
+        "alt": "Ảnh cưới 3"
+      }
+    ],
+    "countdownMain": {
+      "src": "./assets/img/image10.jpg",
+      "alt": "Ảnh cưới"
+    },
+    "countdown": [
+      "./assets/img/image4.jpg",
+      "./assets/img/image6.jpg",
+      "./assets/img/image8.jpg",
+      "./assets/img/image5.jpg"
+    ],
+    "gallery": [
+      "./assets/img/image4.jpg",
+      "./assets/img/image5.jpg",
+      "./assets/img/image6.jpg",
+      "./assets/img/image7.jpg",
+      "./assets/img/image8.jpg",
+      "./assets/img/image9.jpg",
+      "./assets/img/image10.jpg",
+      "./assets/img/image11.jpg",
+      "./assets/img/image12.jpg",
+      "./assets/img/image13.jpg",
+      "./assets/img/image16-portrait.jpg",
+      "./assets/img/image23-portrait.jpg",
+      "./assets/img/image14.jpg",
+      "./assets/img/image15-portrait.jpg",
+      "./assets/img/image24-portrait.jpg"
+    ],
+    "calendar": null
+  },
+  "music": {
+    "audio": "./assets/music/chamhoa.mp3",
+    "icon": null
+  },
+  "rsvp": {
+    "endpoint": ""
+  },
+  "gift": {
+    "groom": {
+      "holder": "",
+      "bank": "",
+      "accountNumber": "1234567890",
+      "qr": ""
+    },
+    "bride": null
+  }
+}
