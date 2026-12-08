@@ -6,7 +6,7 @@
   "hero": {
     "badge": "Save The Date",
     "name1": "Nhật Minh",
-    "name2": "Vợ tui",
+    "name2": "Nguyễn Hoài",
     "dateLabel1": "Thứ Sáu",
     "dateNum": "19",
     "dateLabel2": "Tháng 12",
@@ -21,7 +21,7 @@
     },
     "bride": {
       "label": "Út Nữ",
-      "name": "Vợ tui",
+      "name": "Nguyễn Hoài",
       "quote": "Em chọn cùng anh viết tiếp chương hạnh phúc nhất đời mình."
     }
   },
@@ -58,7 +58,7 @@
       }
     ],
     "closingQuote": "Tình yêu không phải là nhìn vào nhau, mà là cùng nhìn về một hướng.",
-    "closingSig": "Nhật Minh & Vợ tui"
+    "closingSig": "Hoàng Nam& Nguyễn Hoài"
   },
   "gallery": {
     "heading": "Những Phút Giây Bên Nhau"
@@ -125,6 +125,6 @@
   },
   "footer": {
     "thankYou": "Thank You",
-    "signature": "Nhật Minh & Vợ tui · Wedding 2026"
+    "signature": "Hoàng Nam& Nguyễn Hoài · Wedding 2026"
   }
 }

@@ -56,6 +56,8 @@
     ev.dateHuman = `${Number(d)} tháng ${Number(mo)}, ${y}`;
     weddingData.couple.dateDisplay = `${pad(d)} · ${pad(mo)} · ${y}`;
     weddingData.couple.dateCompact = `${pad(d)}.${pad(mo)}.${y}`;
+    weddingData.couple.dateDots = `${y}.${pad(mo)}.${pad(d)}`;
+    weddingData.couple.dateYear = String(y);
 
     const values = {
       groom: weddingData.couple.groom.name,
@@ -150,11 +152,20 @@
   }
 
   function buildSchedule() {
+    /* dòng thời gian: lễ chính (schedule[0]) · tiệc cưới (event.time) · các mốc còn lại, xếp theo giờ */
     const box = $("#schedule");
-    weddingData.event.schedule.slice(1).forEach((s) => {
-      const item = el("div", "schedule-item");
-      item.append(el("p", "label", { textContent: s.label }), el("p", "schedule-time", { textContent: s.time }));
-      box.appendChild(item);
+    if (!box) return;
+    const ev = weddingData.event;
+    const sc = ev.schedule || [];
+    const items = [];
+    if (sc[0]) items.push({ label: sc[0].label, time: sc[0].time });
+    if (ev.time) items.push({ label: "Tiệc cưới", time: ev.time });
+    sc.slice(1).forEach((s) => items.push(s));
+    items.sort((a, b) => a.time.localeCompare(b.time));
+    items.forEach((s) => {
+      const li = el("li", "bd-item");
+      li.append(el("p", "bd-time", { textContent: s.time }), el("p", "bd-label", { textContent: s.label }));
+      box.appendChild(li);
     });
   }
 
@@ -164,7 +175,6 @@
     $("#venue-name").textContent = loc.label;
     $("#venue-addr").textContent = loc.address;
     const q = encodeURIComponent(loc.address);
-    $("#venue-map").src = `https://www.google.com/maps?q=${q}&output=embed`;
     $("#venue-link").href = loc.mapUrl || `https://www.google.com/maps/search/?api=1&query=${q}`;
   }
 
@@ -175,6 +185,107 @@
     const gate = $("#gate");
     const seal = $("#gate-seal");
     let opened = false;
+    let introTl = null;
+
+    /* ---- dựng viền ren + lỗ đục cho 2 cánh bên theo kích thước thật của cổng ---- */
+    const SVGNS = "http://www.w3.org/2000/svg";
+    const env = $(".envelope", gate);
+    function buildLace() {
+      const W = env.clientWidth;
+      const H = env.clientHeight;
+      const top = { x: W * 0.14, y: -24 }; // mép cánh chạm cạnh trên
+      const tip = { x: W * 0.56, y: H * 0.5 }; // mũi cánh (dưới con dấu)
+      const bot = { x: W * 0.14, y: H + 24 }; // mép cánh chạm cạnh dưới
+      const SCALLOP = Math.max(20, W * 0.062); // bề rộng 1 lá ren
+      const TIP_D = W * 0.085; // độ lớn lá duy nhất ở mũi
+      const HOLE_IN = 6.5; // lỗ đục cách mép ren
+      const HOLE_GAP = 6.2; // khoảng cách giữa 2 lỗ
+      const pts = [top];
+      const holes = [];
+      const inner = [];
+
+      // 1 lá ren: nửa vòng tròn từ P tới Q, phình ra phía ngoài cánh
+      function lobe(P, Q, out) {
+        const C = { x: (P.x + Q.x) / 2, y: (P.y + Q.y) / 2 };
+        const r = Math.hypot(Q.x - P.x, Q.y - P.y) / 2;
+        const a0 = Math.atan2(P.y - C.y, P.x - C.x);
+        const mid = a0 + Math.PI / 2;
+        const s = Math.cos(mid) * out.x + Math.sin(mid) * out.y > 0 ? 1 : -1;
+        const N = Math.max(8, Math.round(r / 2));
+        for (let i = 1; i <= N; i++) {
+          const a = a0 + s * Math.PI * (i / N);
+          pts.push({ x: C.x + Math.cos(a) * r, y: C.y + Math.sin(a) * r });
+        }
+        const rh = r - HOLE_IN;
+        if (rh > 2) {
+          const n = Math.max(2, Math.round((Math.PI * rh) / HOLE_GAP));
+          for (let i = 1; i < n; i++) {
+            const a = a0 + s * Math.PI * (i / n);
+            holes.push({ x: C.x + Math.cos(a) * rh, y: C.y + Math.sin(a) * rh });
+          }
+        }
+        const ri = r - HOLE_IN * 1.9;
+        if (ri > 2) {
+          for (let i = 0; i <= 10; i++) {
+            const a = a0 + s * Math.PI * (i / 10);
+            inner.push({ x: C.x + Math.cos(a) * ri, y: C.y + Math.sin(a) * ri });
+          }
+        }
+      }
+      // cạnh thẳng A→B chia đều thành nhiều lá ren
+      function edge(A, B) {
+        const L = Math.hypot(B.x - A.x, B.y - A.y);
+        const n = Math.max(1, Math.round(L / SCALLOP));
+        const ux = (B.x - A.x) / L;
+        const uy = (B.y - A.y) / L;
+        let nx = uy;
+        let ny = -ux;
+        if (nx < 0) {
+          nx = -nx;
+          ny = -ny;
+        }
+        for (let i = 0; i < n; i++) {
+          const P = { x: A.x + (B.x - A.x) * (i / n), y: A.y + (B.y - A.y) * (i / n) };
+          const Q = { x: A.x + (B.x - A.x) * ((i + 1) / n), y: A.y + (B.y - A.y) * ((i + 1) / n) };
+          lobe(P, Q, { x: nx, y: ny });
+        }
+      }
+      const back = (from, d) => {
+        const L = Math.hypot(tip.x - from.x, tip.y - from.y);
+        return { x: tip.x + ((from.x - tip.x) / L) * d, y: tip.y + ((from.y - tip.y) / L) * d };
+      };
+      const t1 = back(top, TIP_D);
+      const t2 = back(bot, TIP_D);
+      edge(top, t1);
+      lobe(t1, t2, { x: 1, y: 0 }); // 1 lá duy nhất ở mũi cánh
+      edge(t2, bot);
+
+      const f = (v) => v.toFixed(1);
+      const rim = "M" + pts.map((p) => `${f(p.x)} ${f(p.y)}`).join(" L");
+      const shape = `${rim} L-40 ${f(H + 40)} L-40 -40 Z`;
+      const innerD = "M" + inner.map((p) => `${f(p.x)} ${f(p.y)}`).join(" L");
+
+      $$(".lt-wing", gate).forEach((wing) => {
+        wing.querySelector(".lt-face").style.setProperty("--lace", `path("${shape}")`);
+        const svg = wing.querySelector(".lt-lace");
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        svg.innerHTML = "";
+        const mk = (tag, attrs) => {
+          const n = document.createElementNS(SVGNS, tag);
+          Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
+          svg.appendChild(n);
+        };
+        mk("path", { d: rim, class: "rim-shadow" });
+        mk("path", { d: rim, class: "rim-light" });
+        mk("path", { d: innerD, class: "rim-inner" });
+        holes.forEach((h) => {
+          mk("circle", { cx: f(h.x + 0.4), cy: f(h.y + 0.6), r: "1.75", class: "hole-lip" });
+          mk("circle", { cx: f(h.x), cy: f(h.y), r: "1.55", class: "hole" });
+        });
+      });
+    }
+    buildLace();
+    addEventListener("resize", () => gate.isConnected && !opened && buildLace());
 
     function finish() {
       gate.remove();
@@ -192,43 +303,46 @@
         unlock.currentTime = 0;
         unlock.play().catch(() => {});
       }
-      setTimeout(() => playMusic(), 1000);
+      setTimeout(() => playMusic(), 900);
 
       if (!hasGsap() || reduceMotion) {
         gate.classList.add("is-unfolding");
         setTimeout(onReveal, 600);
-        setTimeout(finish, reduceMotion ? 50 : 1900);
+        setTimeout(finish, reduceMotion ? 50 : 1700);
         return;
       }
+      if (introTl) introTl.kill();
+      gsap.killTweensOf(seal);
 
-      const flapOpen = (sel, props, at) =>
-        tl
-          .to(sel, { ...props, duration: 1.25, ease: "power2.inOut" }, at)
-          .to(sel, { opacity: 0, duration: 0.45, ease: "power1.in" }, at + 0.75);
-
-      const tl = gsap.timeline({ onComplete: finish });
-      // con dấu sáng lên, nhấn xuống rồi bật tan
-      tl.to(".wax-glow", { opacity: 1, scale: 1.8, duration: 0.5, ease: "power2.out" })
-        .to(".wax-body", { scale: 0.92, duration: 0.18, ease: "power2.in" }, 0)
-        .to(".wax-body", { scale: 1.1, duration: 0.25, ease: "power2.out" }, 0.18)
-        .to(seal, { scale: 0.2, opacity: 0, rotate: -40, duration: 0.45, ease: "back.in(1.8)" }, 0.45)
-        .to([".env-text", ".gate-hint"], { opacity: 0, y: (i) => (i === 0 ? -10 : 10), duration: 0.5, ease: "power2.in" }, 0.35)
-        .add(onReveal, 1.2);
-
-      // vạt trên mở trước, rồi vạt dưới, cuối cùng hai vạt bên
-      flapOpen(".flap--top", { rotateX: 165 }, 0.85);
-      flapOpen(".flap--bottom", { rotateX: -165 }, 1.15);
-      flapOpen(".flap--left", { rotateY: -165 }, 1.45);
-      flapOpen(".flap--right", { rotateY: 165 }, 1.55);
+      gsap
+        .timeline({ onComplete: finish })
+        // chữ trên thư tan đi, con dấu nhấn xuống rồi mờ dần
+        .to([".env-text", ".gate-hint"], { opacity: 0, duration: 0.6, ease: "power1.out" }, 0)
+        .to(seal, { scale: 0.9, duration: 0.18, ease: "power1.in" }, 0)
+        .to(seal, { scale: 1.2, opacity: 0, duration: 0.7, ease: "power2.out" }, 0.18)
+        // 4 cánh TỪ TỪ mở ra 4 phía, thiệp hiện dần qua khe hở ở giữa
+        .to(".lt-wing--l", { xPercent: -62, duration: 3.2, ease: "power2.inOut" }, 0.45)
+        .to(".lt-wing--r", { xPercent: 62, duration: 3.2, ease: "power2.inOut" }, 0.45)
+        .to(".lt-flap--t", { yPercent: -102, duration: 3, ease: "power2.inOut" }, 0.9)
+        .to(".lt-flap--b", { yPercent: 102, duration: 3, ease: "power2.inOut" }, 0.9)
+        // hero bắt đầu chạy chữ khi khe hở đã đủ rộng
+        .add(onReveal, 1.7)
+        .to(gate, { opacity: 0, duration: 0.5 }, 3.5);
     }
 
     seal.addEventListener("click", open);
 
     if (hasGsap() && !reduceMotion) {
-      gsap.from(".flap--top", { yPercent: -4, duration: 1.3, ease: "power3.out" });
-      gsap.from(".flap--bottom", { yPercent: 4, duration: 1.3, ease: "power3.out" });
-      gsap.from(seal, { scale: 0.4, opacity: 0, duration: 0.9, delay: 0.7, ease: "back.out(1.8)" });
-      gsap.from(".env-text", { opacity: 0, y: 14, duration: 1, delay: 0.9, stagger: 0.15, ease: "power3.out" });
+      introTl = gsap
+        .timeline({ delay: 0.1 })
+        .from(".lt-flap--t", { yPercent: -20, opacity: 0, duration: 1, ease: "power3.out" })
+        .from(".lt-flap--b", { yPercent: 20, opacity: 0, duration: 1, ease: "power3.out" }, 0)
+        .from(".lt-wing--l", { xPercent: -18, opacity: 0, duration: 1.1, ease: "power3.out" }, 0.2)
+        .from(".lt-wing--r", { xPercent: 18, opacity: 0, duration: 1.1, ease: "power3.out" }, 0.2)
+        .from(seal, { scale: 0.4, opacity: 0, rotate: -30, duration: 0.9, ease: "back.out(1.8)" }, 0.7)
+        .from([".env-text > *", ".gate-hint"], { opacity: 0, y: 14, duration: 0.8, stagger: 0.1, ease: "power2.out" }, 0.9)
+        // con dấu "thở" nhẹ mời chạm
+        .to(seal, { scale: 1.05, duration: 1.4, ease: "sine.inOut", yoyo: true, repeat: -1 }, 1.7);
     }
   }
 
@@ -276,7 +390,7 @@
 
     // Ngày kiểu "19 / DEC / 26"
     const [y, m] = weddingData.event.date.split("-");
-    const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+    const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     $("#reel-month").textContent = MONTHS[Number(m) - 1];
     $("#reel-year").textContent = y.slice(2);
     $("#reel-total").textContent = pad(n);
@@ -534,9 +648,8 @@
         });
       }
 
-      function draw() {
-        if (!visible) return;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // cập nhật vị trí khói (1 bước = 1/60 giây)
+      function step() {
         if (frame++ % 20 === 0) spawn();
         for (let i = parts.length - 1; i >= 0; i--) {
           const p = parts[i];
@@ -546,10 +659,24 @@
           p.y += p.vy;
           p.r += p.g;
           p.a = p.life < 35 ? (p.life / 35) * p.max : p.life > p.maxLife - 70 ? ((p.maxLife - p.life) / 70) * p.max : p.max;
-          if (p.life >= p.maxLife) {
-            parts.splice(i, 1);
-            continue;
-          }
+          if (p.life >= p.maxLife) parts.splice(i, 1);
+        }
+      }
+
+      // vẽ ~30 khung/giây: khói trôi chậm nên mắt không thấy khác, máy nhẹ đi một nửa
+      let odd = false;
+      function draw() {
+        if (!visible) return;
+        odd = !odd;
+        if (odd) {
+          requestAnimationFrame(draw);
+          return;
+        }
+        step();
+        step();
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (let i = parts.length - 1; i >= 0; i--) {
+          const p = parts[i];
           const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
           grad.addColorStop(0, `rgba(107,42,44,${p.a * 0.6})`);
           grad.addColorStop(0.3, `rgba(142,58,64,${p.a * 0.4})`);
@@ -659,6 +786,50 @@
     }
     const timer = setInterval(tick, 1000);
     tick();
+    buildCalendar(date, countdownTime || weddingData.event.time);
+  }
+
+  /* Lịch tháng có ngày cưới + nút lưu vào Google Calendar */
+  function buildCalendar(date, time) {
+    const grid = $("#cd-cal-grid");
+    if (!grid || !/^\d{4}-\d{2}-\d{2}$/.test(date || "")) {
+      if (grid) $("#cd-cal").hidden = true;
+      return;
+    }
+    const [y, m, d] = date.split("-").map(Number);
+    const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    $("#cd-cal-m").textContent = MONTHS[m - 1];
+    const word = $("#ed-word");
+    if (word) word.textContent = `${String(d).padStart(2, "0")}.${String(m).padStart(2, "0")}`;
+    // năm xếp 2 dòng (20 / 26)
+    $("#cd-cal-y").textContent = String(y);
+    const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7; // bắt đầu từ Thứ Hai
+    const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    let html = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((t) => `<b>${t}</b>`).join("");
+    for (let k = 0; k < lead; k++) html += "<span></span>";
+    for (let k = 1; k <= days; k++) {
+      const cls = [k === d ? "is-day" : "", (lead + k) % 7 === 0 ? "is-sun" : ""].filter(Boolean).join(" ");
+      html += `<span${cls ? ` class="${cls}"` : ""}>${k}</span>`;
+    }
+    grid.innerHTML = html;
+
+    const btn = $("#cd-save");
+    if (!btn) return;
+    const start = new Date(`${date}T${time || "09:00"}:00+07:00`);
+    if (isNaN(start)) {
+      btn.hidden = true;
+      return;
+    }
+    const fmt = (t) => t.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    const end = new Date(start.getTime() + 4 * 3600 * 1000);
+    const loc = (weddingData.locations || [])[0] || {};
+    const u = new URL("https://calendar.google.com/calendar/render");
+    u.searchParams.set("action", "TEMPLATE");
+    u.searchParams.set("text", `Đám cưới ${weddingData.couple.groom.name} & ${weddingData.couple.bride.name}`);
+    u.searchParams.set("dates", `${fmt(start)}/${fmt(end)}`);
+    const where = [loc.label || weddingData.event.venue, loc.address].filter(Boolean).join(" — ");
+    if (where) u.searchParams.set("location", where);
+    btn.href = u.toString();
   }
 
   /* =========================================================
@@ -876,7 +1047,6 @@
     const canvas = $("#petal-canvas");
     const ctx = canvas.getContext("2d");
     const dpr = Math.min(devicePixelRatio || 1, 2);
-    const colors = ["rgba(168,104,106,", "rgba(212,170,167,", "rgba(122,47,52,", "rgba(207,171,100,"];
     let W, H, running = true;
     const resize = () => {
       W = canvas.width = innerWidth * dpr;
@@ -884,43 +1054,113 @@
     };
     resize();
     addEventListener("resize", resize);
-    const petals = Array.from({ length: 14 }, () => newPetal(true));
-    function newPetal(initial) {
+
+    /* vẽ sẵn sprite hoa cúc hoạ mi: cánh trắng dài, nhụy vàng, nét hơi lệch như vẽ tay */
+    const tones = [
+      ["#ffffff", "#e9c45a"], ["#fffaf0", "#e2b84c"], ["#fdf6ea", "#efcf6e"],
+      ["#ffffff", "#d9aa3c"], ["#fbf3e6", "#e9c45a"],
+    ];
+    function sprite([petal, core], S, seed) {
+      const cv = document.createElement("canvas");
+      cv.width = S; cv.height = S;
+      const g = cv.getContext("2d");
+      let r = seed * 9301 + 49297;
+      const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+      const c = S / 2, R = S * 0.46, n = 13 + ((seed * 3) % 5);
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + (rnd() - 0.5) * 0.18;
+        const L = R * (0.78 + rnd() * 0.22), w = R * (0.11 + rnd() * 0.06);
+        g.save();
+        g.translate(c, c);
+        g.rotate(a);
+        g.beginPath();
+        g.moveTo(R * 0.14, -w * 0.4);
+        g.bezierCurveTo(L * 0.45, -w, L * 0.92, -w * 0.7, L, 0);
+        g.bezierCurveTo(L * 0.92, w * 0.7, L * 0.45, w, R * 0.14, w * 0.4);
+        g.closePath();
+        g.fillStyle = petal;
+        g.fill();
+        g.lineWidth = Math.max(0.6, S * 0.008);
+        g.strokeStyle = "rgba(190,160,120,0.45)"; /* viền be mảnh để hoa trắng vẫn thấy trên nền kem */
+        g.stroke();
+        g.restore();
+      }
+      const cr = R * 0.24;
+      const gr = g.createRadialGradient(c - cr * 0.3, c - cr * 0.3, cr * 0.1, c, c, cr);
+      gr.addColorStop(0, "#f7dc85");
+      gr.addColorStop(1, core);
+      g.beginPath();
+      g.arc(c, c, cr, 0, Math.PI * 2);
+      g.fillStyle = gr;
+      g.fill();
+      g.fillStyle = "rgba(150,110,30,0.35)";
+      for (let k = 0; k < 9; k++) {
+        const a = rnd() * Math.PI * 2, d = rnd() * cr * 0.7;
+        g.beginPath();
+        g.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, Math.max(0.6, S * 0.01), 0, Math.PI * 2);
+        g.fill();
+      }
+      return cv;
+    }
+    const bigSprites = tones.map((t, i) => sprite(t, 112, i + 1));
+    const smallSprites = tones.map((t, i) => sprite(t, 48, i + 7));
+
+    function newPetal(initial, big) {
+      const r = big ? 15 + Math.random() * 9 : 7 + Math.random() * 4;
       return {
+        big,
+        img: (big ? bigSprites : smallSprites)[(Math.random() * tones.length) | 0],
         x: Math.random() * W,
-        y: initial ? Math.random() * H : -20 * dpr,
-        r: (4 + Math.random() * 5) * dpr,
-        vy: (0.35 + Math.random() * 0.6) * dpr,
-        vx: (Math.random() - 0.5) * 0.4 * dpr,
-        a: Math.random() * Math.PI * 2,
-        va: 0.01 + Math.random() * 0.02,
-        c: colors[(Math.random() * colors.length) | 0],
-        o: 0.35 + Math.random() * 0.4,
+        y: initial ? Math.random() * H : -40 * dpr,
+        r: r * dpr,
+        vy: (big ? 0.28 + Math.random() * 0.22 : 0.3 + Math.random() * 0.3) * dpr,
+        drift: (Math.random() - 0.5) * 0.25 * dpr,
+        sway: (big ? 0.9 : 0.5) * dpr,
+        ph: Math.random() * Math.PI * 2,
+        vph: (big ? 0.006 : 0.012) + Math.random() * 0.008,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * (big ? 0.008 : 0.02),
+        flip: Math.random() * Math.PI * 2,
+        vflip: (big ? 0.012 : 0.02) + Math.random() * 0.012,
+        o: big ? 0.75 + Math.random() * 0.2 : 0.45 + Math.random() * 0.3,
       };
     }
-    function frame() {
+    const petals = [
+      ...Array.from({ length: 9 }, () => newPetal(true, false)),
+      ...Array.from({ length: 6 }, () => newPetal(true, true)),
+    ];
+
+    let last = 0;
+    function frame(t) {
       if (!running) return;
+      requestAnimationFrame(frame);
+      if (t - last < 30) return; /* ~30fps cho mượt mà nhẹ máy */
+      const k = last ? Math.min((t - last) / 16.7, 3) : 1;
+      last = t;
       ctx.clearRect(0, 0, W, H);
       petals.forEach((p, i) => {
-        p.a += p.va;
-        p.x += p.vx + Math.sin(p.a) * 0.6 * dpr;
-        p.y += p.vy;
-        if (p.y > H + 20) petals[i] = newPetal(false);
+        p.ph += p.vph * k;
+        p.rot += p.vrot * k + Math.sin(p.ph) * 0.002 * k;
+        p.flip += p.vflip * k;
+        p.x += (p.drift + Math.sin(p.ph) * p.sway) * k;
+        p.y += p.vy * k * (0.8 + Math.abs(Math.cos(p.ph)) * 0.4);
+        if (p.y > H + 40 * dpr || p.x < -60 * dpr || p.x > W + 60 * dpr) {
+          petals[i] = newPetal(false, p.big);
+          return;
+        }
+        const s = p.r * 2;
         ctx.save();
+        ctx.globalAlpha = p.o;
         ctx.translate(p.x, p.y);
-        ctx.rotate(p.a);
-        ctx.scale(1, 0.55 + Math.abs(Math.sin(p.a)) * 0.45);
-        ctx.beginPath();
-        ctx.ellipse(0, 0, p.r, p.r * 0.62, 0, 0, Math.PI * 2);
-        ctx.fillStyle = p.c + p.o + ")";
-        ctx.fill();
+        ctx.rotate(p.rot);
+        ctx.scale(0.35 + Math.abs(Math.cos(p.flip)) * 0.65, 1);
+        ctx.drawImage(p.img, -s / 2, -s / 2, s, s);
         ctx.restore();
       });
-      requestAnimationFrame(frame);
     }
     document.addEventListener("visibilitychange", () => {
       running = !document.hidden;
-      if (running) requestAnimationFrame(frame);
+      if (running) { last = 0; requestAnimationFrame(frame); }
     });
     requestAnimationFrame(frame);
   }
@@ -936,15 +1176,20 @@
     const once = (trigger, start = "top 85%") => ({ trigger, start, once: true });
 
     $$(".section-head").forEach((head) => {
-      const title = head.querySelector(".script-title, .caps-title");
+      const title = head.querySelector(".wt-title, .mt-title, .bt-title, .st-main, .script-title, .caps-title");
       const tl = gsap.timeline({ scrollTrigger: once(head) });
-      tl.from(head.querySelector(".kicker"), { y: 14, opacity: 0, duration: 0.6 });
+      const no = head.querySelector(".wt-icon, .mt-no, .st-no");
+      if (no) tl.from(no, { yPercent: 40, opacity: 0, duration: 1.2, ease: "power2.out" }, 0);
+      tl.from(head.querySelector(".kicker"), { y: 14, opacity: 0, duration: 0.6 }, 0);
       if (title && window.SplitText) {
         const split = new SplitText(title, { type: "chars,words" });
         tl.from(split.chars, { yPercent: 60, opacity: 0, duration: 0.7, stagger: 0.025, ease: "power3.out" }, 0.1);
       } else if (title) {
         tl.from(title, { y: 20, opacity: 0, duration: 0.7 }, 0.1);
       }
+      // chữ ký tiếng Anh hiện dần trái → phải như đang viết
+      const sig = head.querySelector(".mt-sub, .st-script");
+      if (sig) tl.fromTo(sig, { clipPath: "inset(-30% 100% -30% 0)" }, { clipPath: "inset(-30% 0% -30% 0)", duration: 1.2, ease: "power2.inOut" }, 0.55);
       const div = head.querySelector(".divider");
       if (div) tl.from(div, { scaleX: 0, duration: 0.8, ease: "power2.out" }, 0.3);
     });
@@ -953,39 +1198,69 @@
       $$(targets).forEach((n) =>
         gsap.fromTo(n, { clipPath: from }, { clipPath: "inset(0% 0 0 0)", duration: 1.3, ease: "power3.inOut", scrollTrigger: once(n) }),
       );
-    clipReveal(".arch-photo img");
+    clipReveal(".lv-ph");
     clipReveal(".countdown-main");
 
-    $$(".letter-text, .families, .announce, .couple-block, .event-card, .venue, .rsvp-card, .gift-scene, .countdown-note").forEach((n) =>
+    // thư ngỏ: nền giấy trải ra, chữ dọc + 2 đoạn thư trượt vào
+    gsap.from(".lv-vert", { y: 40, opacity: 0, duration: 1, scrollTrigger: once(".lv-vert") });
+
+    // save the date kiểu tạp chí: chữ ngày cưới trồi lên, vạch kẻ chạy ra, đoạn văn hiện dần
+    // save the date: hàng chú thích trên ảnh, tờ lịch rơi xuống dán, khoanh ngày cưới bằng nét bút, ảnh polaroid rải ra
+    gsap.from(".sd-credits p", { y: 14, opacity: 0, duration: 0.8, stagger: 0.12, scrollTrigger: once(".sd-photo", "top 45%") });
+    if ($(".sd-cal")) {
+      const tlc = gsap.timeline({ scrollTrigger: once(".sd-cal", "top 80%") });
+      tlc.from(".sd-cal", { y: -40, rotate: -9, opacity: 0, duration: 1, ease: "back.out(1.4)" })
+        .from(".sd-cal .cd-cal-grid > :not(.is-day)", { opacity: 0, duration: 0.25, stagger: 0.01 }, 0.4)
+        .fromTo(".sd-cal .is-day", { "--ring": 1 }, { "--ring": 0, duration: 1, ease: "power2.inOut" }, ">-0.2");
+    }
+    gsap.from(".sd-unit, .sd-sep", { y: 18, opacity: 0, duration: 0.7, stagger: 0.08, scrollTrigger: once(".sd-count") });
+    gsap.from(".sd-pola", { y: 50, rotate: 0, opacity: 0, duration: 0.9, stagger: 0.12, ease: "back.out(1.5)", scrollTrigger: once(".sd-polas") });
+    gsap.from(".sd-note, .sd-foot > *", { y: 16, opacity: 0, duration: 0.8, stagger: 0.12, scrollTrigger: once(".sd-note") });
+    $$(".lv-note, .families, .announce, .couple-block, .event-card, .venue, .rsvp-card, .gift-scene, .countdown-note").forEach((n) =>
       gsap.from(n, { y: 30, opacity: 0, duration: 0.9, ease: "power3.out", scrollTrigger: once(n) }),
     );
 
     gsap.from(".cd-item", { y: 40, opacity: 0, stagger: 0.1, duration: 0.8, ease: "back.out(1.4)", scrollTrigger: once(".countdown-grid") });
-    gsap.from(".mythic", { opacity: 0, scale: 0.85, duration: 1.6, scrollTrigger: once(".couple-block") });
+    // lời cảm ơn: ảnh phóng nhẹ theo cuộn, chữ ký hiện dần
+    gsap.fromTo(".footer-photo img", { scale: 1.15 }, { scale: 1, ease: "none", scrollTrigger: { trigger: ".footer", start: "top bottom", end: "bottom bottom", scrub: 0.8 } });
+    gsap.fromTo(".footer-thanks span", { clipPath: "inset(-30% 100% -30% 0)" }, { clipPath: "inset(-30% 0% -30% 0)", duration: 1.4, stagger: 0.6, ease: "power2.inOut", scrollTrigger: once(".footer", "top 40%") });
+    gsap.from(".footer-names, .footer-sig", { opacity: 0, letterSpacing: "0.1em", duration: 1.4, stagger: 0.3, scrollTrigger: once(".footer", "top 40%") });
     gsap.from(".reel-date > *", { y: 30, opacity: 0, stagger: 0.12, duration: 0.9, ease: "power3.out", scrollTrigger: once(".reel", "top 60%") });
     gsap.from(".reel-caption", { y: 20, opacity: 0, duration: 0.9, ease: "power3.out", scrollTrigger: once(".reel", "top 40%") });
     gsap.to(".hero-slides", { yPercent: 12, ease: "none", scrollTrigger: { trigger: ".hero", start: "top top", end: "bottom top", scrub: true } });
   }
 
   function playHeroIntro() {
+    // rải trái tim nét mảnh ngẫu nhiên trên ảnh
+    const hearts = $("#hero-hearts");
+    if (hearts && !hearts.children.length) {
+      const rnd = (a, b) => a + Math.random() * (b - a);
+      let html = "";
+      for (let k = 0; k < 14; k++) {
+        html += `<i style="left:${rnd(4, 92).toFixed(1)}%;top:${rnd(6, 88).toFixed(1)}%;--s:${rnd(10, 18).toFixed(0)}px;--o:${rnd(0.35, 0.7).toFixed(2)};--r:${rnd(-20, 20).toFixed(0)}deg;--d:${rnd(5, 9).toFixed(1)}s;--dl:${rnd(0, 4).toFixed(1)}s"></i>`;
+      }
+      hearts.innerHTML = html;
+    }
     startHeroSlideshow();
     if (!hasGsap() || reduceMotion) return;
     const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
     tl.from(".hero-slides", { scale: 1.12, duration: 2.4, ease: "power2.out" }, 0)
-      .from(".hero-frame", { opacity: 0, duration: 1.2 }, 0.3)
-      .from(".hero-kicker", { y: 16, opacity: 0, letterSpacing: "1.2em", duration: 1 }, 0.4);
-    const names = $$(".hero-name");
-    if (window.SplitText) {
-      names.forEach((n, i) => {
-        const s = new SplitText(n, { type: "chars" });
-        tl.from(s.chars, { y: 40, opacity: 0, rotate: 8, duration: 0.9, stagger: 0.05 }, 0.7 + i * 0.35);
-      });
-    } else {
-      tl.from(names, { y: 30, opacity: 0, duration: 0.9, stagger: 0.3 }, 0.7);
-    }
-    tl.from(".hero-amp", { scale: 0, opacity: 0, duration: 0.6, ease: "back.out(2)" }, 1.1)
-      .from(".hero-date > *", { y: 18, opacity: 0, duration: 0.7, stagger: 0.12 }, 1.5)
-      .from([".hero-tagline", ".hero-cta"], { y: 14, opacity: 0, duration: 0.7, stagger: 0.15 }, 1.9);
+      .from(".hl-date", { y: -16, opacity: 0, letterSpacing: "0.4em", duration: 1 }, 0.3)
+      .from(".hl-bubble", { scale: 0, opacity: 0, duration: 0.7, stagger: 0.25, ease: "back.out(2.2)" }, 0.8)
+      .from(".hero-hearts i", { scale: 0, opacity: 0, duration: 0.6, stagger: 0.05, ease: "back.out(2)" }, 0.9)
+      // hoạ tiết vẽ tay: nét bút vẽ dần ra
+      .fromTo(".hd", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.6, stagger: 0.18, ease: "power1.inOut" }, 1.0)
+      // chữ ký lớn hiện dần trái → phải như đang viết
+      .fromTo(".hl-s1", { clipPath: "inset(-30% 115% -30% -15%)" }, { clipPath: "inset(-30% -15% -30% -15%)", duration: 1.5, ease: "power2.inOut", clearProps: "clipPath" }, 1.1)
+      .fromTo(".hl-s2", { clipPath: "inset(-30% 115% -30% -15%)" }, { clipPath: "inset(-30% -15% -30% -15%)", duration: 1.2, ease: "power2.inOut", clearProps: "clipPath" }, 2.2)
+      .from(".hl-para, .hl-venue", { y: 12, opacity: 0, duration: 0.8, stagger: 0.15 }, 2.6)
+      .from(".hc-half", { y: 12, opacity: 0, duration: 1, stagger: 0.08, ease: "power2.out" }, 2.7)
+      .from(".hc-in", { opacity: 0, y: 6, duration: 0.8, stagger: 0.12 }, 3.1)
+      .from(".hc-col", { y: 12, opacity: 0, duration: 0.7, stagger: 0.1 }, 3.3)
+      .from(".hn-line", { scaleX: 0, opacity: 0, duration: 1.2, ease: "power2.out" }, 2.9)
+      .from(".hn-g", { x: -18, opacity: 0, filter: "blur(6px)", duration: 1.1, ease: "power2.out" }, 3.0)
+      .from(".hn-b", { x: 18, opacity: 0, filter: "blur(6px)", duration: 1.1, ease: "power2.out" }, 3.0)
+      .from(".hn-amp", { scale: 0.4, opacity: 0, duration: 0.9, ease: "back.out(2)" }, 3.4);
   }
 
   /* =========================================================

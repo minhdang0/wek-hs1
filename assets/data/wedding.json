@@ -78,7 +78,7 @@
   "timeline": [],
   "images": {
     "envelope": null,
-    "introduction": null,
+    "introduction": "./assets/img/couple-intro.jpg",
     "heroSlides": [
       {
         "src": "./assets/img/image17.jpg",
@@ -91,6 +91,10 @@
       {
         "src": "./assets/img/image21.jpg",
         "alt": "Ảnh cưới 3"
+      },
+      {
+        "src": "./assets/img/thanks.jpg",
+        "alt": "Ảnh cưới 4"
       }
     ],
     "countdownMain": {
